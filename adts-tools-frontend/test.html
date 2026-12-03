@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Cursor Pagination Tester — Test Report API</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --border: #30363d;
+    --text: #c9d1d9;
+    --muted: #8b949e;
+    --accent: #58a6ff;
+    --good: #3fb950;
+    --bad: #f85149;
+    --mono: 'SF Mono', 'Fira Code', Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    padding: 24px;
+    line-height: 1.5;
+  }
+  h1 { font-size: 18px; margin: 0 0 4px; color: #fff; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+ 
+  .layout { display: grid; grid-template-columns: 320px 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+ 
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+  }
+  .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 0 0 12px; }
+ 
+  label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  select, input {
+    width: 100%;
+    background: #0d1117;
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 7px 8px;
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+ 
+  button {
+    font-family: var(--mono);
+    font-size: 13px;
+    border: 1px solid var(--border);
+    background: #21262d;
+    color: var(--text);
+    padding: 8px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  button.primary { background: var(--accent); color: #0d1117; border-color: var(--accent); font-weight: 600; }
+  button.primary:hover:not(:disabled) { opacity: 0.9; color: #0d1117; }
+ 
+  .controls { margin-top: 16px; display: flex; gap: 8px; flex-wrap: wrap; }
+ 
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; text-transform: uppercase; font-size: 10.5px; letter-spacing: 0.04em; }
+  tr:hover td { background: #1c2129; }
+ 
+  .status-pill { padding: 2px 8px; border-radius: 20px; font-size: 11px; }
+  .Pending { background: rgba(210,153,34,0.15); color: #d29922; }
+  .Resolved { background: rgba(63,185,80,0.15); color: var(--good); }
+  .Rejected { background: rgba(248,81,73,0.15); color: var(--bad); }
+ 
+  .cursor-box {
+    margin-top: 14px;
+    background: #0d1117;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px;
+    font-size: 11px;
+    color: var(--muted);
+    word-break: break-all;
+    max-height: 90px;
+    overflow-y: auto;
+  }
+  .decoded { margin-top: 6px; color: var(--accent); }
+ 
+  .meta-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-size: 12px; color: var(--muted); }
+  .badge { background: #21262d; border: 1px solid var(--border); padding: 3px 9px; border-radius: 20px; }
+ 
+  .empty { padding: 40px 0; text-align: center; color: var(--muted); font-size: 13px; }
+ 
+  .scroll-area { max-height: 260px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; }
+  .scroll-area table { margin: 0; }
+  .scroll-area thead th { position: sticky; top: 0; background: var(--panel); }
+ 
+  .sentinel { padding: 16px; text-align: center; font-size: 12px; color: var(--muted); }
+  .sentinel.loading { color: var(--accent); }
+  .sentinel.end { color: var(--muted); opacity: 0.6; }
+</style>
+</head>
+<body>
+ 
+<h1>Cursor Pagination Tester</h1>
+<div class="sub">Client-side replica of your <code>getTestReport()</code> keyset pagination logic — dummy data, no backend needed.</div>
+ 
+<div class="layout">
+ 
+  <div class="panel">
+    <h2>Data Source</h2>
+ 
+    <label>Mode</label>
+    <select id="modeSelect">
+      <option value="dummy">Dummy Data (in-browser)</option>
+      <option value="live">Live API (real backend)</option>
+    </select>
+ 
+    <div id="liveUrlWrap" style="display:none">
+      <label>API Base URL</label>
+      <input id="baseUrlInput" type="text" placeholder="http://localhost:8001/api/testreport" value="http://localhost:8001/api/testreport" />
+    </div>
+ 
+    <h2 style="margin-top:22px">Filters</h2>
+ 
+    <label>Status</label>
+    <select id="statusFilter">
+      <option value="all">all</option>
+      <option value="pending">pending</option>
+      <option value="resolved">resolved</option>
+      <option value="rejected">rejected</option>
+    </select>
+ 
+    <label>RTO Code</label>
+    <select id="rtoFilter">
+      <option value="">any</option>
+      <option value="GJ01">GJ01</option>
+      <option value="GJ05">GJ05</option>
+      <option value="GJ18">GJ18</option>
+    </select>
+ 
+    <label>Pinned</label>
+    <select id="pinnedFilter">
+      <option value="">any</option>
+      <option value="true">pinned only</option>
+      <option value="false">unpinned only</option>
+    </select>
+ 
+    <label>Page size (limit)</label>
+    <input id="limitInput" type="number" value="5" min="1" max="20" />
+ 
+    <div class="controls">
+      <button class="primary" id="resetBtn" style="width:100%">Reset & Load Page 1</button>
+    </div>
+ 
+    <h2 style="margin-top:22px">Current Cursor (base64)</h2>
+    <div class="cursor-box" id="cursorDisplay">— none (first page) —</div>
+    <div class="decoded" id="cursorDecoded"></div>
+  </div>
+ 
+  <div class="panel">
+    <div class="meta-row">
+      <span>Showing <strong id="countLabel">0</strong> issues</span>
+      <span class="badge" id="nextPageBadge">hasNextPage: —</span>
+    </div>
+ 
+    <div class="scroll-area" id="scrollArea">
+      <div id="tableWrap"></div>
+      <div class="sentinel" id="sentinel">— scroll down to load more —</div>
+    </div>
+  </div>
+ 
+</div>
+ 
+<script>
+// ============ base64url helpers (URL-safe, matches backend's base64url cursor encoding) ============
+function encodeCursor(obj) {
+  const b64 = btoa(JSON.stringify(obj));
+  return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function decodeCursor(cursor) {
+  let b64 = cursor.replace(/-/g, '+').replace(/_/g, '/');
+  while (b64.length % 4) b64 += '=';
+  return JSON.parse(atob(b64));
+}
+ 
+// ============ DUMMY DATASET (simulates testIssueReportSchema joined with report) ============
+const STATUSES = ["Pending", "Resolved", "Rejected"];
+const RTOS = ["GJ01", "GJ05", "GJ18"];
+ 
+function makeDummyData(n) {
+  const rows = [];
+  let day = new Date("2026-07-01");
+  for (let i = 0; i < n; i++) {
+    const d = new Date(day.getTime() + i * 8 * 60 * 60 * 1000); // spread across hours/days
+    const dateStr = d.toISOString().slice(0, 10);
+    rows.push({
+      _id: "id_" + String(i + 1).padStart(4, "0"),
+      applicant_no: "52880" + (59000 + i),
+      action: { status: STATUSES[i % STATUSES.length] },
+      report: {
+        _id: "report_" + i,
+        rtoCode: RTOS[i % RTOS.length],
+        date: dateStr,
+        logFileId: { isPinned: i % 7 === 0 }   // roughly ~1 in 7 pinned, for testing
+      }
+    });
+  }
+  return rows;
+}
+ 
+let FULL_DATASET = makeDummyData(37); // odd number to show a partial last page
+ 
+// ============ REPLICATE BACKEND LOGIC ============
+function applyFiltersAndSort(data, { status, rtoCode, isPinned }) {
+  let out = data.filter(issue => {
+    if (status && status !== "all" && issue.action.status.toLowerCase() !== status) return false;
+    if (rtoCode && issue.report.rtoCode !== rtoCode) return false;
+    if (isPinned !== "" && isPinned !== undefined) {
+      const wantPinned = isPinned === "true";
+      if (Boolean(issue.report.logFileId?.isPinned) !== wantPinned) return false;
+    }
+    return true;
+  });
+  // sort: report.date desc, _id desc (string compare, same as backend $sort on string ids works differently,
+  // but for this demo we sort by index encoded in _id to mimic ObjectId chronological order)
+  out.sort((a, b) => {
+    if (a.report.date !== b.report.date) return a.report.date < b.report.date ? 1 : -1;
+    return a._id < b._id ? 1 : -1;
+  });
+  return out;
+}
+ 
+function applyCursor(data, cursor) {
+  if (!cursor) return data;
+  const decoded = decodeCursor(cursor);
+  return data.filter(issue => {
+    if (issue.report.date < decoded.date) return true;
+    if (issue.report.date === decoded.date && issue._id < decoded.id) return true;
+    return false;
+  });
+}
+ 
+function fetchPageDummy({ status, rtoCode, isPinned, limit, cursor }) {
+  const filteredSorted = applyFiltersAndSort(FULL_DATASET, { status, rtoCode, isPinned });
+  const afterCursor = applyCursor(filteredSorted, cursor);
+  const page = afterCursor.slice(0, limit + 1);
+  const hasNextPage = page.length > limit;
+  const pageIssues = hasNextPage ? page.slice(0, limit) : page;
+ 
+  let nextCursor = null;
+  if (hasNextPage && pageIssues.length > 0) {
+    const last = pageIssues[pageIssues.length - 1];
+    nextCursor = encodeCursor({ date: last.report.date, id: last._id });
+  }
+ 
+  return {
+    data: pageIssues,
+    pagination: { limit, hasNextPage, nextCursor }
+  };
+}
+ 
+// ============ LIVE API MODE — hits your real backend ====================
+async function fetchPageLive({ status, rtoCode, isPinned, limit, cursor }) {
+  const baseUrl = document.getElementById("baseUrlInput").value.trim();
+  const params = new URLSearchParams();
+  if (status && status !== "all") params.set("status", status);
+  if (rtoCode) params.set("rtoCode", rtoCode);
+  if (isPinned !== "" && isPinned !== undefined) params.set("isPinned", isPinned);
+  params.set("limit", limit);
+  if (cursor) params.set("cursor", cursor);
+ 
+  const url = `${baseUrl}?${params.toString()}`;
+  const res = await fetch(url);
+  if (!res.ok) {
+    const errBody = await res.text().catch(() => "");
+    throw new Error(`API error ${res.status}: ${errBody || res.statusText}`);
+  }
+  const json = await res.json();
+ 
+  // Expecting your getTestReport() shape: { data: [...], pagination: {...} }
+  // normalize field names so the rest of the UI (which expects r.report.date etc.) still works
+  const normalized = (json.data || []).map(item => ({
+    _id: item._id,
+    applicant_no: item.applicant_no,
+    action: { status: item.action?.status || "Pending" },
+    report: {
+      rtoCode: item.testReportId?.rtoCode || item.report?.rtoCode || "—",
+      date: item.testReportId?.date || item.report?.date || "—",
+      logFileId: { isPinned: Boolean(item.testReportId?.logFileId?.isPinned ?? item.report?.logFileId?.isPinned) }
+    }
+  }));
+ 
+  return {
+    data: normalized,
+    pagination: json.pagination || { limit, hasNextPage: false, nextCursor: null }
+  };
+}
+ 
+async function fetchPage(args) {
+  const mode = document.getElementById("modeSelect").value;
+  return mode === "live" ? fetchPageLive(args) : fetchPageDummy(args);
+}
+ 
+// ============ UI WIRING (SCROLL-BASED) ============
+let currentCursor = null;
+let hasNextPage = true;
+let isLoading = false;
+let totalLoaded = 0;
+ 
+const scrollArea = document.getElementById("scrollArea");
+const tableWrap = document.getElementById("tableWrap");
+const sentinel = document.getElementById("sentinel");
+ 
+function ensureTableShell() {
+  if (!tableWrap.querySelector("table")) {
+    tableWrap.innerHTML = `
+      <table>
+        <thead><tr><th>_id</th><th>Applicant No</th><th>RTO</th><th>Date</th><th>Status</th><th>Pinned</th></tr></thead>
+        <tbody id="rowsBody"></tbody>
+      </table>
+    `;
+  }
+  return document.getElementById("rowsBody");
+}
+ 
+function appendRows(data) {
+  const tbody = ensureTableShell();
+  const rowsHtml = data.map(r => `
+    <tr>
+      <td>${r._id}</td>
+      <td>${r.applicant_no}</td>
+      <td>${r.report.rtoCode}</td>
+      <td>${r.report.date}</td>
+      <td><span class="status-pill ${r.action.status}">${r.action.status}</span></td>
+      <td>${r.report.logFileId?.isPinned ? "📌" : "—"}</td>
+    </tr>
+  `).join("");
+  tbody.insertAdjacentHTML("beforeend", rowsHtml);
+}
+ 
+function updateCursorDisplay() {
+  document.getElementById("cursorDisplay").textContent = currentCursor || "— none —";
+  if (currentCursor) {
+    const decoded = decodeCursor(currentCursor);
+    document.getElementById("cursorDecoded").textContent = "decoded → " + JSON.stringify(decoded);
+  } else {
+    document.getElementById("cursorDecoded").textContent = "";
+  }
+}
+ 
+function setSentinelState(state) {
+  // state: 'idle' | 'loading' | 'end'
+  sentinel.className = "sentinel" + (state === "loading" ? " loading" : state === "end" ? " end" : "");
+  sentinel.textContent = state === "loading"
+    ? "loading next page…"
+    : state === "end"
+      ? "— end of results —"
+      : "— scroll down to load more —";
+}
+ 
+async function loadNextChunk() {
+  if (isLoading || !hasNextPage) return;
+  isLoading = true;
+  setSentinelState("loading");
+ 
+  // simulate network latency so scroll-trigger is visible
+  await new Promise(res => setTimeout(res, 400));
+ 
+  const status = document.getElementById("statusFilter").value;
+  const rtoCode = document.getElementById("rtoFilter").value;
+  const isPinned = document.getElementById("pinnedFilter").value;
+  const limit = parseInt(document.getElementById("limitInput").value, 10) || 10;
+ 
+  try {
+    const result = await fetchPage({ status, rtoCode, isPinned, limit, cursor: currentCursor });
+ 
+    appendRows(result.data);
+    totalLoaded += result.data.length;
+    document.getElementById("countLabel").textContent = totalLoaded;
+ 
+    hasNextPage = result.pagination.hasNextPage;
+    currentCursor = result.pagination.nextCursor;
+    updateCursorDisplay();
+ 
+    document.getElementById("nextPageBadge").textContent = "hasNextPage: " + hasNextPage;
+    document.getElementById("nextPageBadge").style.borderColor = hasNextPage ? "#3fb950" : "#30363d";
+ 
+    if (totalLoaded === 0) {
+      tableWrap.innerHTML = '<div class="empty">No issues match these filters.</div>';
+      setSentinelState("end");
+    } else {
+      setSentinelState(hasNextPage ? "idle" : "end");
+    }
+ 
+    isLoading = false;
+  } catch (err) {
+    tableWrap.innerHTML = `<div class="empty" style="color:var(--bad)">Error: ${err.message}<br/><span style="color:var(--muted);font-size:11px">Check the API Base URL and that your backend allows CORS from this page.</span></div>`;
+    setSentinelState("end");
+    hasNextPage = false;
+    isLoading = false;
+  }
+}
+ 
+function resetAndLoad() {
+  currentCursor = null;
+  hasNextPage = true;
+  isLoading = false;
+  totalLoaded = 0;
+  tableWrap.innerHTML = "";
+  document.getElementById("countLabel").textContent = "0";
+  updateCursorDisplay();
+  loadNextChunk();
+}
+ 
+// IntersectionObserver watches the sentinel div; root = the scrollable container
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) loadNextChunk();
+  });
+}, { root: scrollArea, threshold: 0.1 });
+ 
+observer.observe(sentinel);
+ 
+// Backup: plain scroll listener in case the observer doesn't refire
+// (e.g. sentinel stays continuously in view after a resize/reflow)
+scrollArea.addEventListener("scroll", () => {
+  const nearBottom = scrollArea.scrollTop + scrollArea.clientHeight >= scrollArea.scrollHeight - 40;
+  if (nearBottom) loadNextChunk();
+});
+ 
+document.getElementById("resetBtn").addEventListener("click", resetAndLoad);
+document.getElementById("statusFilter").addEventListener("change", resetAndLoad);
+document.getElementById("rtoFilter").addEventListener("change", resetAndLoad);
+document.getElementById("pinnedFilter").addEventListener("change", resetAndLoad);
+ 
+document.getElementById("modeSelect").addEventListener("change", (e) => {
+  document.getElementById("liveUrlWrap").style.display = e.target.value === "live" ? "block" : "none";
+  resetAndLoad();
+});
+ 
+// initial load
+loadNextChunk();
+</script>
+ 
+</body>
+</html>
+ 
